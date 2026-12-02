@@ -1,0 +1,8 @@
+{
+  "name": "castle-towns-comments",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

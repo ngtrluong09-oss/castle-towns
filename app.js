@@ -1,3 +1,11 @@
+/* Contact — edit these two constants.
+   LINKEDIN_URL: full https profile URL, or "" to hide the LinkedIn link.
+   COMMENT_ENDPOINT: Cloudflare Worker URL from `npx wrangler deploy`
+   (see worker/README.md), or "" to fall back to a prefilled mailto.
+   A failed POST uses the same mailto:ngtrluong@gmail.com fallback. */
+const LINKEDIN_URL = "";
+const COMMENT_ENDPOINT = "";
+
 /* 城下町アトラス — castle town explorer. Vanilla JS + inline SVG; no dependencies.
    All values come from data/castle_towns.json (built from castle_towns_v2.csv). */
 (function () {
@@ -361,6 +369,158 @@
     $('chartNote').textContent = st.color === 'status' ? 'Colour = castle status · gold ring = Matsue' : (st.cmp === 'band' ? 'Colour = Matsue similarity band' : `Colour = ${st.cmp === 'pop' ? 'population' : 'density'} relative to Matsue`);
     renderChart(); renderLegend(all); renderSummary(all); renderTable(all); renderDetail(); writeUrl();
   }
+
+  // ---------- contact & comments ----------
+  const MAIL_TO = 'ngtrluong@gmail.com';
+  const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+  function endpointUrl() {
+    const raw = (typeof COMMENT_ENDPOINT === 'string' ? COMMENT_ENDPOINT : '').trim();
+    if (!raw) return '';
+    try {
+      const u = new URL(raw);
+      const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+      if (u.protocol === 'https:' || (u.protocol === 'http:' && local)) return u.href;
+    } catch (e) { /* unset */ }
+    return '';
+  }
+  function mailtoFor(name, email, message) {
+    const head = ['Castle town explorer comment', ''];
+    if (name) head.push('Name: ' + name);
+    if (email) head.push('Email: ' + email);
+    if (name || email) head.push('');
+    const subject = 'Castle town explorer comment';
+    const build = body => 'mailto:' + MAIL_TO + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    let href = build(head.concat(message).join('\n'));
+    if (href.length <= 1800) return href;
+    const marker = '\n\n[truncated]';
+    let lo = 0, hi = message.length, best = build(head.concat(marker.trim()).join('\n'));
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const trial = build(head.concat(message.slice(0, mid) + marker).join('\n'));
+      if (trial.length <= 1800) { best = trial; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    return best;
+  }
+  function initContact() {
+    const li = $('linkedinLink'), liSep = $('liSep');
+    const url = (typeof LINKEDIN_URL === 'string' ? LINKEDIN_URL : '').trim();
+    if (li && /^https:\/\/\S+$/i.test(url)) {
+      li.href = url;
+      li.hidden = false;
+      if (liSep) liSep.hidden = false;
+    }
+    const dialog = $('commentDialog'), form = $('commentForm');
+    if (!dialog || !form) return;
+    const nameEl = $('commentName'), emailEl = $('commentEmail'), messageEl = $('commentMessage');
+    const companyEl = $('commentCompany'), countEl = $('commentCount'), statusEl = $('commentStatus'), sendBtn = $('commentSend');
+    let lastOpener = null;
+    function setCount() {
+      const n = messageEl.value.length;
+      countEl.textContent = n + ' / 2000';
+      countEl.classList.toggle('near', n >= 1800 && n < 2000);
+      countEl.classList.toggle('full', n >= 2000);
+    }
+    function setStatus(kind, text, mailto) {
+      statusEl.className = 'comment-status' + (kind ? ' ' + kind : '');
+      statusEl.replaceChildren();
+      if (!text) return;
+      const p = document.createElement('p');
+      p.textContent = text;
+      statusEl.appendChild(p);
+      if (mailto) {
+        const a = document.createElement('a');
+        a.className = 'comment-mail';
+        a.href = mailto;
+        a.textContent = 'Email this comment instead';
+        statusEl.appendChild(a);
+      }
+    }
+    function openFrom(btn) {
+      lastOpener = btn || null;
+      setStatus('', '');
+      if (typeof dialog.showModal === 'function') { if (!dialog.open) dialog.showModal(); }
+      else dialog.setAttribute('open', '');
+      messageEl.focus();
+    }
+    function closeDialog() {
+      if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+      else dialog.removeAttribute('open');
+    }
+    messageEl.addEventListener('input', setCount);
+    setCount();
+    $('bannerContact').addEventListener('click', () => openFrom($('bannerContact')));
+    $('openComment').addEventListener('click', () => openFrom($('openComment')));
+    $('commentClose').addEventListener('click', closeDialog);
+    $('commentCancel').addEventListener('click', closeDialog);
+    dialog.addEventListener('close', () => { if (lastOpener) lastOpener.focus(); });
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = nameEl.value.trim();
+      const email = emailEl.value.trim();
+      const message = messageEl.value.trim();
+      const company = companyEl.value;
+      if (!message) {
+        setStatus('err', 'Please write a message.');
+        messageEl.focus();
+        return;
+      }
+      if (message.length > 2000) {
+        setStatus('err', 'Message is too long (2,000 characters maximum).');
+        return;
+      }
+      if (name.length > 120) {
+        setStatus('err', 'Name is too long.');
+        return;
+      }
+      if (email && !EMAIL_RE.test(email)) {
+        setStatus('err', 'That email does not look valid. Leave it blank if you do not want a reply.');
+        emailEl.focus();
+        return;
+      }
+      const mailto = mailtoFor(name, email, message);
+      if (company.trim()) {
+        setStatus('ok', 'Sent. Thank you.');
+        form.reset();
+        setCount();
+        return;
+      }
+      const endpoint = endpointUrl();
+      if (!endpoint) {
+        setStatus('fallback', 'Comment delivery is not configured on this site yet. Your email app can send it instead.', mailto);
+        return;
+      }
+      sendBtn.disabled = true;
+      sendBtn.textContent = 'Sending…';
+      setStatus('', '');
+      try {
+        const signal = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(15000) : undefined;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email, message, company }),
+          credentials: 'omit',
+          signal,
+        });
+        let data = null;
+        try { data = await res.json(); } catch (err) { data = null; }
+        if (res.ok && data && data.ok) {
+          setStatus('ok', 'Sent. Thank you.');
+          form.reset();
+          setCount();
+          return;
+        }
+        const reason = (data && typeof data.error === 'string' && data.error.length < 180) ? data.error : 'Could not send the comment from the site.';
+        setStatus(res.status === 400 ? 'err' : 'fallback', reason, mailto);
+      } catch (err) {
+        setStatus('fallback', 'Could not reach the comment service. Your email app can send it instead.', mailto);
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send';
+      }
+    });
+  }
+  try { initContact(); } catch (err) { console.error(err); }
 
   fetch('data/castle_towns.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(d => {
     DATA = d; ROWS = d.rows; MATSUE = ROWS.find(r => r.city_ja === '松江市' && !r.is_secondary_row);

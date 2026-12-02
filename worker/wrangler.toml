@@ -1,0 +1,35 @@
+# castle-towns comment mailer. Not deployed from this repo.
+# Setup: worker/README.md. No secrets belong in this file.
+name = "castle-towns-comments"
+main = "src/index.js"
+compatibility_date = "2026-12-02"
+compatibility_flags = [ "nodejs_compat" ]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[vars]
+ALLOWED_ORIGIN = "https://ngtrluong09-oss.github.io"
+EMAIL_FROM = "noreply@nguyentrungluong.com"
+EMAIL_FROM_NAME = "Castle town explorer"
+EMAIL_TO = "ngtrluong@gmail.com"
+# Best-effort per-IP cap via the Cache API (per datacenter). "0" disables it.
+# For a shared counter, bind KV as COMMENTS_KV (see README); the Worker uses it when present.
+RATE_LIMIT = "5"
+RATE_WINDOW_SEC = "600"
+
+# Sends only to the verified Email Routing destination, and only from the sender below.
+# Keep destination_address in sync with EMAIL_TO, and allowed_sender_addresses in sync with EMAIL_FROM.
+[[send_email]]
+name = "EMAIL"
+destination_address = "ngtrluong@gmail.com"
+allowed_sender_addresses = [ "noreply@nguyentrungluong.com" ]

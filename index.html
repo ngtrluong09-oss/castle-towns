@@ -11,7 +11,10 @@
 <body>
 <div class="banner">
   <div>Castle town explorer · data v2 (2026-11-14)</div>
-  <div class="sub" id="bannerSub">Straight-line distances · every value links to its source</div>
+  <div class="banner-side">
+    <div class="sub" id="bannerSub">Straight-line distances · every value links to its source</div>
+    <button type="button" class="banner-contact" id="bannerContact" aria-haspopup="dialog" aria-controls="commentDialog">Contact / feedback</button>
+  </div>
 </div>
 
 <header class="top">
@@ -125,7 +128,51 @@
   </div>
 </section>
 
-<footer class="foot">城下町アトラス · built from castle_towns_v2.csv (2026-11-14) · sources accessed 2026-11-14 · distances are straight-line, not travel distance</footer>
+<footer class="foot">
+  <p class="foot-line">城下町アトラス · built from castle_towns_v2.csv (2026-11-14) · sources accessed 2026-11-14 · distances are straight-line, not travel distance</p>
+  <div class="foot-contact">
+    <span class="foot-kicker">Contact</span>
+    <span class="sep" aria-hidden="true">·</span>
+    <a href="https://nguyentrungluong.com" rel="noopener noreferrer">nguyentrungluong.com</a>
+    <span class="sep" id="liSep" hidden aria-hidden="true">·</span>
+    <a id="linkedinLink" hidden rel="noopener noreferrer" target="_blank">LinkedIn</a>
+    <span class="sep" aria-hidden="true">·</span>
+    <a href="mailto:ngtrluong@gmail.com">ngtrluong@gmail.com</a>
+    <span class="sep" aria-hidden="true">·</span>
+    <button type="button" id="openComment" aria-haspopup="dialog" aria-controls="commentDialog">Send a comment</button>
+  </div>
+</footer>
+
+<dialog id="commentDialog" class="comment-dialog" aria-labelledby="commentTitle">
+  <form id="commentForm" class="comment-form" method="post" action="mailto:ngtrluong@gmail.com" enctype="text/plain" novalidate>
+    <header class="comment-head">
+      <h2 id="commentTitle">Send a comment</h2>
+      <button type="button" class="comment-x" id="commentClose" aria-label="Close">×</button>
+    </header>
+    <div class="comment-body">
+      <p class="comment-lead">Corrections, sources, or a note on a castle town. Name and email are optional.</p>
+      <label class="fld" for="commentName"><span>Name <em>optional</em></span>
+        <input id="commentName" name="name" type="text" maxlength="120" autocomplete="name">
+      </label>
+      <label class="fld" for="commentEmail"><span>Email <em>optional, for a reply</em></span>
+        <input id="commentEmail" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email" spellcheck="false">
+      </label>
+      <label class="fld" for="commentMessage"><span>Message <i class="req" aria-hidden="true">*</i></span>
+        <textarea id="commentMessage" name="message" required maxlength="2000" rows="6" aria-describedby="commentCount"></textarea>
+      </label>
+      <p class="comment-count" id="commentCount">0 / 2000</p>
+      <!-- Honeypot: real people never see this. Field name must stay `company` (worker/src/comment.js). -->
+      <div class="hp" aria-hidden="true">
+        <label>Company <input id="commentCompany" name="company" type="text" tabindex="-1" autocomplete="off" value=""></label>
+      </div>
+      <div class="comment-status" id="commentStatus" role="status" aria-live="polite"></div>
+      <div class="comment-actions">
+        <button type="submit" class="comment-send" id="commentSend">Send</button>
+        <button type="button" class="comment-cancel" id="commentCancel">Cancel</button>
+      </div>
+    </div>
+  </form>
+</dialog>
 
 <script src="app.js"></script>
 <script data-goatcounter="https://castle-towns.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
