@@ -102,19 +102,13 @@
       <p><b>Population, area, density</b>: 2020 Population Census (令和2年国勢調査, e-Stat table 1-1) for the <i>current</i> municipality. Former-town figures are shown in the detail panel where the census has them (post-2000 mergers only).</p>
       <p><b>Merged towns</b>: MLIT N03 boundaries (2000, 1950; 1920 for 長府 and 飫肥) identify castle towns later absorbed into another city. These <i>former-town rows</i> are measured to a station inside the old town; if it has none, the row is <i>no rail</i> and is listed but not plotted.</p>
       <p><b>Compare to Matsue</b>: ratio of each town's population or density to Matsue's (203,616 people; 355.4 /km², 2020). The band mode uses the dataset rule: <i>both</i> = 0.5–1.5× Matsue on population and density.</p>
-      <p><b>Summary panel</b> numbers are recomputed in your browser for the current filter and station. Spearman ρ there has no confidence interval; the bootstrapped figures below come from <a href="data/stats_v2.json">stats_v2.json</a>.</p>
+      <p><b>Summary panel</b> numbers are recomputed on the server for the current filter and station. Spearman ρ there has no confidence interval; the bootstrapped figures below are the published headline statistics.</p>
       <h3>Headline statistics (full dataset)</h3>
       <div id="headline"></div>
     </div>
     <div>
       <h3>Data sources</h3>
       <ul class="srclist" id="sources"></ul>
-      <h3>Download</h3>
-      <ul class="dl">
-        <li><a href="data/castle_towns.json" download>castle_towns.json</a> — the data this page uses, with all citation fields</li>
-        <li><a href="data/castle_towns_v2.csv" download>castle_towns_v2.csv</a> — 223 rows, original columns</li>
-        <li><a href="data/sources_v2.csv" download>sources_v2.csv</a> · <a href="data/stats_v2.json" download>stats_v2.json</a></li>
-      </ul>
       <h3>Known limits and judgement calls</h3>
       <ul class="limits">
         <li>千代田区 (Edo Castle, ward-level statistics) and 京都市 (Nijō) are kept as special cases; 首里城 (a gusuku, not a jōkamachi) is kept and measured to Yui Rail 首里駅. They are flagged in each row.</li>
@@ -175,6 +169,6 @@
 </dialog>
 
 <script src="app.js"></script>
-<script data-goatcounter="https://castle-towns.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "b4ec8c7232a64c7ab34c7bd85ec3143c"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

@@ -1,0 +1,45 @@
+# Castle towns explorer: static front-end + D1 API as one Worker.
+# Do not put API tokens or other secrets in this file.
+name = "castle-towns"
+main = "src/index.js"
+compatibility_date = "2026-12-21"
+compatibility_flags = [ "nodejs_compat" ]
+account_id = "9bc4786951131752c37fd3857e6bba36"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = [ "/api/*" ]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "castle-towns-db"
+database_id = "8b015421-c41e-451d-8abb-00bd162c689d"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[vars]
+ALLOWED_ORIGIN = "https://ngtrluong09-oss.github.io"
+EMAIL_FROM = "noreply@nguyentrungluong.com"
+EMAIL_FROM_NAME = "Castle town explorer"
+EMAIL_TO = "ngtrluong@gmail.com"
+RATE_LIMIT = "5"
+RATE_WINDOW_SEC = "600"
+
+# Comment mail uses the existing Email Routing destination. Local wrangler dev
+# still serves the form; a failed send falls back to mailto in the browser.
+[[send_email]]
+name = "EMAIL"
+destination_address = "ngtrluong@gmail.com"
+allowed_sender_addresses = [ "noreply@nguyentrungluong.com" ]
