@@ -64,8 +64,6 @@ export async function handleApi(request, env) {
     if (path === "/api/towns/lookup" && request.method === "GET") return await lookupTown(env, url);
     const detail = path.match(/^\/api\/towns\/(\d+)$/);
     if (detail && request.method === "GET") return await townDetail(env, Number(detail[1]));
-    const exp = path.match(/^\/api\/export\/([A-Za-z0-9._-]+)$/);
-    if (exp && request.method === "GET") return await exportFile(env, exp[1]);
     if (path.startsWith("/api/")) return json(404, { error: "Not found." });
     return null;
   } catch (err) {
@@ -146,48 +144,4 @@ async function townDetail(env, id) {
   const row = await env.DB.prepare("SELECT * FROM towns WHERE id = ?").bind(id).first();
   if (!row) return json(404, { error: "Town not found." });
   return json(200, { town: publicListRow(row) });
-}
-
-function csvEscape(value) {
-  if (value == null) return "";
-  const text = Array.isArray(value) ? value.join(" | ") : String(value);
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-  return text;
-}
-
-async function exportFile(env, name) {
-  if (name === "stats_v2.json") {
-    const bundle = await metaBundle(env.DB);
-    return new Response(JSON.stringify(bundle.stats, null, 1), {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="stats_v2.json"',
-      },
-    });
-  }
-  if (name === "sources_v2.csv") {
-    const sources = await loadSources(env.DB);
-    const header = "source,url,used_for,accessed";
-    const lines = [header, ...sources.map((s) => [s.source, s.url, s.used_for, s.accessed].map(csvEscape).join(","))];
-    return new Response(lines.join("\n") + "\n", {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="sources_v2.csv"',
-      },
-    });
-  }
-  if (name === "castle_towns_v2.csv") {
-    const rows = (await allTowns(env.DB)).map(shapeRow);
-    if (!rows.length) return json(404, { error: "No rows." });
-    const cols = Object.keys(rows[0]).filter((k) => k !== "id" && k !== "is_former_town_row" && k !== "search_haystack");
-    const lines = [cols.join(",")];
-    for (const row of rows) lines.push(cols.map((c) => csvEscape(row[c])).join(","));
-    return new Response(lines.join("\n") + "\n", {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="castle_towns_v2.csv"',
-      },
-    });
-  }
-  return json(404, { error: "Unknown export." });
 }

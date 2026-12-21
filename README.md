@@ -18,7 +18,7 @@ Open http://127.0.0.1:8787/
 
 - `data/castle_towns.json`: 223 rows built from `data/castle_towns_v2.csv` by `build_data.py`.
 - `migrations/schema.sql` and `migrations/seed.sql`: generated from that JSON by `python3 scripts/generate_seed.py`.
-- The public site does not ship `castle_towns.json`. CSV / sources / stats downloads are served from D1 at `/api/export/*`.
+- The public site does not ship or download the raw dataset. `data/` stays in the repo for seeding D1 only.
 
 ## API
 
@@ -30,9 +30,6 @@ Open http://127.0.0.1:8787/
 | `GET /api/towns/lookup?town=` | Resolve `municipal_code` or `city_ascii` to a row id |
 | `GET /api/towns/:id` | Full detail for one town, including citation fields |
 | `GET /api/method` | Sources and headline bootstrap statistics |
-| `GET /api/export/castle_towns_v2.csv` | CSV download reconstructed from D1 |
-| `GET /api/export/sources_v2.csv` | Sources download |
-| `GET /api/export/stats_v2.json` | Headline statistics download |
 | `POST /api/comment` | Contact / comment form (mailto fallback if mail is unavailable) |
 
 `GET /api/towns` query parameters: `station=main\|central`, `x=population\|density\|area`, `cmp=pop\|density\|band`, `former=0`, `statuses=ruins,jinya`, `pref=`, `q=`, `sort=`, `dir=1\|-1`.

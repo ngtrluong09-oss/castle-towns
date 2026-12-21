@@ -357,7 +357,7 @@ const COMMENT_ENDPOINT = "/api/comment";
       return `<tr><td>${esc(lab)}</td><td>${a.n}</td><td>${a.median.toFixed(2)} km <small>[${a.median_ci[0].toFixed(2)}–${a.median_ci[1].toFixed(2)}]</small></td><td>${rp ? rp.rho.toFixed(2) + ` <small>[${rp.ci[0].toFixed(2)}, ${rp.ci[1].toFixed(2)}]</small>` : '—'}</td><td>${rd ? rd.rho.toFixed(2) + ` <small>[${rd.ci[0].toFixed(2)}, ${rd.ci[1].toFixed(2)}]</small>` : '—'}</td></tr>`; };
     const keys = Object.keys(S).filter(k => S[k] && S[k].median != null && S[k].median_ci);
     $('headline').innerHTML = `<div class="headline"><table><thead><tr><th>Subset</th><th>n</th><th>Median (95% CI)</th><th>ρ population</th><th>ρ density</th></tr></thead><tbody>${keys.map(k => row(k, S[k].label || k)).join('')}</tbody></table>
-      <p class="sumnote">Bootstrap 10,000× for medians, 2,000× for ρ (seed 42). Source: <a href="/api/export/stats_v2.json">stats_v2.json</a>.</p></div>`;
+      <p class="sumnote">Bootstrap 10,000× for medians, 2,000× for ρ (seed 42).</p></div>`;
   }
 
   // ---------- render ----------
