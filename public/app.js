@@ -1,13 +1,12 @@
 /* Contact — edit these two constants.
    LINKEDIN_URL: full https profile URL, or "" to hide the LinkedIn link.
-   COMMENT_ENDPOINT: Cloudflare Worker URL from `npx wrangler deploy`
-   (see worker/README.md), or "" to fall back to a prefilled mailto.
+   COMMENT_ENDPOINT: same-origin Worker path, or "" to fall back to a prefilled mailto.
    A failed POST uses the same mailto:ngtrluong@gmail.com fallback. */
 const LINKEDIN_URL = "";
-const COMMENT_ENDPOINT = "";
+const COMMENT_ENDPOINT = "/api/comment";
 
 /* 城下町アトラス — castle town explorer. Vanilla JS + inline SVG; no dependencies.
-   All values come from data/castle_towns.json (built from castle_towns_v2.csv). */
+   Query results come from /api/*; the full dataset stays on the server. */
 (function () {
   'use strict';
   const STATUS = [
@@ -29,7 +28,9 @@ const COMMENT_ENDPOINT = "";
   const st = { station: 'main', x: 'population_2020', color: 'status', cmp: 'pop',
     statuses: new Set(STATUS.map(s => s.key)), former: true, pref: '', q: '',
     sort: { key: 'dist', dir: 1 }, sel: null };
-  let DATA, ROWS, MATSUE;
+  let FACETS, METHOD, LIST, SUMMARY, DETAIL, MATSUE, TOTAL;
+  let reqSeq = 0;
+  const townsById = new Map();
 
   // ---------- helpers ----------
   const $ = id => document.getElementById(id);
@@ -57,17 +58,24 @@ const COMMENT_ENDPOINT = "";
   const dist = r => r[st.station === 'main' ? 'station_main_distance_km' : 'station_central_distance_km'];
   const statusOf = r => STATUS.find(s => s.key === r.castle_type) || STATUS[2];
   const shortJa = r => (r.display_name_ja || '').replace(/（.*$/, '');
-  function median(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
-  function ranks(a) {
-    const idx = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = new Array(a.length);
-    for (let i = 0; i < idx.length;) { let j = i; while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++; const avg = (i + j) / 2 + 1; for (let k = i; k <= j; k++) r[idx[k][1]] = avg; i = j + 1; }
-    return r;
+  function rowById(id) { return townsById.get(id) || (DETAIL && DETAIL.id === id ? DETAIL : null); }
+  function queryParams() {
+    const p = new URLSearchParams();
+    p.set('station', st.station);
+    p.set('x', XSHORT[st.x]);
+    p.set('cmp', st.cmp);
+    if (!st.former) p.set('former', '0');
+    p.set('statuses', [...st.statuses].join(','));
+    if (st.pref) p.set('pref', st.pref);
+    if (st.q.trim()) p.set('q', st.q.trim());
+    p.set('sort', st.sort.key);
+    p.set('dir', String(st.sort.dir));
+    return p;
   }
-  function spearman(x, y) {
-    if (x.length < 3) return null; const rx = ranks(x), ry = ranks(y), n = x.length;
-    const mx = rx.reduce((a, b) => a + b) / n, my = ry.reduce((a, b) => a + b) / n;
-    let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < n; i++) { const dx = rx[i] - mx, dy = ry[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
-    return sxy / Math.sqrt(sxx * syy);
+  async function api(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
   }
   // diverging colour for log2(ratio to Matsue): blue (smaller) – neutral – orange (larger)
   function lerp(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
@@ -84,23 +92,8 @@ const COMMENT_ENDPOINT = "";
     return divColor(st.cmp === 'pop' ? r.pop_vs_matsue_pct : r.density_vs_matsue_pct);
   }
 
-  // ---------- filtering ----------
-  function filtered() {
-    const q = st.q.trim().toLowerCase();
-    return ROWS.filter(r => {
-      if (!st.statuses.has(r.castle_type)) return false;
-      if (!st.former && r.is_former_town_row) return false;
-      if (st.pref && r.prefecture_ja !== st.pref) return false;
-      if (q) {
-        const hay = [r.display_name_ja, r.display_name_en, r.city_ja, r.city, r.castle_ja, r.castle, r.station_main_ja, r.station_central_ja, r.prefecture_ja, r.prefecture_en, r.city_ascii, r.former_municipality].join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }
-
   // ---------- state from URL (for sharing / tests) ----------
-  function readUrl() {
+  async function readUrl() {
     const p = new URLSearchParams(location.search);
     if (p.get('station') === 'central') st.station = 'central';
     const xm = { population: 'population_2020', density: 'density_per_km2_2020', area: 'area_km2_2020' };
@@ -109,7 +102,12 @@ const COMMENT_ENDPOINT = "";
     if (['pop', 'density', 'band'].includes(p.get('cmp'))) st.cmp = p.get('cmp');
     if (p.get('former') === '0') st.former = false;
     if (p.get('jinya') === '0') st.statuses.delete('jinya');
-    if (p.get('town')) { const t = ROWS.find(r => r.municipal_code === p.get('town') || r.city_ascii === p.get('town')); if (t) st.sel = t.id; }
+    if (p.get('town')) {
+      try {
+        const t = await api('/api/towns/lookup?town=' + encodeURIComponent(p.get('town')));
+        if (t && t.id != null) st.sel = t.id;
+      } catch (err) { /* keep Matsue */ }
+    }
   }
   function writeUrl() {
     const p = new URLSearchParams();
@@ -118,7 +116,8 @@ const COMMENT_ENDPOINT = "";
     if (st.color !== 'status') { p.set('color', st.color); p.set('cmp', st.cmp); }
     if (!st.former) p.set('former', '0');
     if (!st.statuses.has('jinya')) p.set('jinya', '0');
-    if (st.sel != null && st.sel !== MATSUE.id) p.set('town', ROWS[st.sel].municipal_code);
+    const selected = rowById(st.sel);
+    if (st.sel != null && MATSUE && st.sel !== MATSUE.id && selected) p.set('town', selected.municipal_code);
     const qs = p.toString();
     history.replaceState(null, '', qs ? '?' + qs : location.pathname);
   }
@@ -136,10 +135,10 @@ const COMMENT_ENDPOINT = "";
   }
   function initControls() {
     $('statusChips').innerHTML = STATUS.map(s => {
-      const n = ROWS.filter(r => r.castle_type === s.key).length;
+      const n = (FACETS.status_counts && FACETS.status_counts[s.key]) || 0;
       return `<button type="button" class="chip on" data-status="${esc(s.key)}" aria-pressed="true"><i style="background:${s.hex}"></i>${esc(s.label)} <span class="n">${n}</span></button>`;
     }).join('');
-    const prefs = [...new Map(ROWS.map(r => [r.prefecture_ja, r])).values()].sort((a, b) => a.municipal_code.localeCompare(b.municipal_code));
+    const prefs = FACETS.prefectures || [];
     $('fPref').insertAdjacentHTML('beforeend', prefs.map(r => `<option value="${esc(r.prefecture_ja)}">${esc(r.prefecture_ja)} ${esc(r.prefecture_en)}</option>`).join(''));
     document.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -164,13 +163,15 @@ const COMMENT_ENDPOINT = "";
   const tickLab = v => v >= 1e6 ? (v / 1e6) + 'M' : v >= 1e3 ? (v / 1e3) + 'k' : String(v);
   let plotted = [];
   function renderChart() {
+    if (!LIST || !FACETS || !MATSUE) return;
+    hideTip();
     const box = $('chart'), W = box.clientWidth || 800, H = box.clientHeight || 440;
     const mob = W < 520, M = { l: mob ? 40 : 52, r: mob ? 12 : 22, t: 12, b: 40 };
-    const all = filtered();
+    const all = LIST;
     plotted = all.filter(r => dist(r) != null && r[st.x] != null && r[st.x] > 0);
-    const xs = ROWS.filter(r => r[st.x] > 0).map(r => r[st.x]);
-    const xlo = Math.pow(10, Math.floor(Math.log10(Math.min(...xs)) * 2) / 2), xhi = Math.pow(10, Math.ceil(Math.log10(Math.max(...xs)) * 2) / 2);
-    const dmax = Math.max(...ROWS.map(r => Math.max(r.station_main_distance_km || 0, r.station_central_distance_km || 0)));
+    const xb = (FACETS.bounds && FACETS.bounds.x && FACETS.bounds.x[st.x]) || { min: 1, max: 10 };
+    const xlo = Math.pow(10, Math.floor(Math.log10(xb.min) * 2) / 2), xhi = Math.pow(10, Math.ceil(Math.log10(xb.max) * 2) / 2);
+    const dmax = (FACETS.bounds && FACETS.bounds.dmax) || 1;
     const ymax = Math.ceil(dmax);
     const X = v => M.l + (Math.log10(v) - Math.log10(xlo)) / (Math.log10(xhi) - Math.log10(xlo)) * (W - M.l - M.r);
     const Y = v => H - M.b - v / ymax * (H - M.t - M.b);
@@ -182,7 +183,7 @@ const COMMENT_ENDPOINT = "";
     s += `<text class="axt" x="${(M.l + W - M.r) / 2}" y="${H - 6}" text-anchor="middle">${esc(XLAB[st.x])} · log scale</text>`;
     s += `<text class="axt" transform="translate(12 ${(M.t + H - M.b) / 2}) rotate(-90)" text-anchor="middle">Straight-line km to ${st.station} station</text>`;
     // reference lines: median (current selection) and Matsue x value
-    const med = median(plotted.map(dist));
+    const med = SUMMARY && SUMMARY.median_km;
     if (med != null) s += `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(med)}" y2="${Y(med)}" stroke="#0F5C6B" stroke-dasharray="5 4" stroke-width="1.2"/><text class="axt" x="${W - M.r - 2}" y="${Y(med) - 4}" text-anchor="end" fill="#0F5C6B">median ${med.toFixed(2)} km</text>`;
     if (MATSUE[st.x]) s += `<line y1="${M.t}" y2="${H - M.b}" x1="${X(MATSUE[st.x])}" x2="${X(MATSUE[st.x])}" stroke="#C9A227" stroke-dasharray="3 4" stroke-width="1.2"/>`;
     // points: Matsue and selection drawn last
@@ -208,7 +209,8 @@ const COMMENT_ENDPOINT = "";
     });
   }
   function showTip(id, el) {
-    const r = ROWS[id], tip = $('tip'), sname = st.station === 'main' ? r.station_main_ja : r.station_central_ja;
+    const r = rowById(id), tip = $('tip'); if (!r) return;
+    const sname = st.station === 'main' ? r.station_main_ja : r.station_central_ja;
     tip.innerHTML = `<div class="t-ja">${esc(shortJa(r))}</div><div class="t-en">${esc(r.display_name_en)}</div>
       <div class="t-km">${fmtKm(dist(r))} km</div><div>→ ${esc(sname)} (${st.station})</div>
       <div>Pop. ${fmtInt(r.population_2020)} · ${fmtInt(r.density_per_km2_2020)} /km² · ${fmt1(r.area_km2_2020)} km²</div>
@@ -237,12 +239,12 @@ const COMMENT_ENDPOINT = "";
 
   // ---------- summary ----------
   function renderSummary(all) {
-    const d = plotted.map(dist), n = d.length, med = median(d);
-    const lt1 = n ? d.filter(v => v < 1).length / n : null;
-    const mk = dist(MATSUE), inSet = plotted.some(r => r.id === MATSUE.id);
-    const closer = n ? d.filter(v => v < mk).length : 0, pct = n ? 100 * closer / n : null;
-    const rank = n ? d.filter(v => v > mk).length + 1 : null;
-    const rho = spearman(plotted.map(r => r[st.x]), d);
+    const n = SUMMARY ? SUMMARY.n_plotted : 0, med = SUMMARY ? SUMMARY.median_km : null;
+    const lt1 = SUMMARY ? SUMMARY.share_under_1km : null;
+    const mk = SUMMARY ? SUMMARY.matsue_km : dist(MATSUE), inSet = SUMMARY ? SUMMARY.matsue_in_selection : false;
+    const pct = SUMMARY ? SUMMARY.matsue_pct_farther_than : null;
+    const rank = SUMMARY ? SUMMARY.matsue_rank_desc : null;
+    const rho = SUMMARY ? SUMMARY.spearman_rho : null;
     const sname = st.station === 'main' ? MATSUE.station_main_ja : MATSUE.station_central_ja;
     $('summary').innerHTML = `
       <div class="stat"><div class="k">Median distance</div><div class="v">${med == null ? '—' : med.toFixed(2)}<small>km</small></div></div>
@@ -266,7 +268,8 @@ const COMMENT_ENDPOINT = "";
     return `<div class="row"><span class="lab">${lab}</span><span class="track"><span class="fill" style="left:${left}%;width:${w}%;background:${divColor(pct)}"></span><span class="mark"></span></span><span class="val">${fmtRatio(pct)}</span></div>`;
   }
   function renderDetail() {
-    const r = ROWS[st.sel != null ? st.sel : MATSUE.id], s = statusOf(r), isM = r.id === MATSUE.id;
+    const r = DETAIL || rowById(st.sel != null ? st.sel : MATSUE.id); if (!r) return;
+    const s = statusOf(r), isM = r.id === MATSUE.id;
     const lists = [r.in_100_meijo && '日本100名城', r.in_zoku_100_meijo && '続日本100名城', r.in_jawiki_jokamachi_list && 'jawiki 城下町 list'].filter(Boolean).join(' · ');
     let former = '';
     if (r.merger_type) {
@@ -311,11 +314,7 @@ const COMMENT_ENDPOINT = "";
   }
   function renderTable(all) {
     const sk = st.sort.key === 'dist' ? st.station : st.sort.key, col = COLS.find(c => c.key === sk), dir = st.sort.dir;
-    const rows = [...all].sort((a, b) => {
-      const va = col.val(a), vb = col.val(b);
-      if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
-      return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir;
-    });
+    const rows = all;
     $('thead').innerHTML = COLS.map(c => `<th data-sort="${c.key}" class="${c.num ? 'num ' : ''}${c.key === sk ? 'sorted ' : ''}${c.st === st.station ? 'active-st' : ''}" aria-sort="${c.key === sk ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${esc(c.label)}${c.key === sk ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
     $('tbody').innerHTML = rows.map(r => {
       const s = statusOf(r);
@@ -331,7 +330,7 @@ const COMMENT_ENDPOINT = "";
         <td class="num">${fmtRatio(r.pop_vs_matsue_pct)} · ${fmtRatio(r.density_vs_matsue_pct)}</td>
         <td>${esc(r.prefecture_ja)}</td></tr>`;
     }).join('');
-    $('tableTitle').textContent = `${all.length} of ${ROWS.length} castle towns`;
+    $('tableTitle').textContent = `${all.length} of ${TOTAL} castle towns`;
   }
   function initTable() {
     $('thead').addEventListener('click', e => {
@@ -346,28 +345,51 @@ const COMMENT_ENDPOINT = "";
       const tr = e.target.closest('tr'); if (tr) select(+tr.dataset.id, false);
     });
   }
-  function select(id, scrollRow) {
-    st.sel = id; render();
+  async function select(id, scrollRow) {
+    st.sel = id; await render();
     if (scrollRow) { const tr = document.querySelector(`#tbody tr[data-id="${id}"]`); if (tr) tr.scrollIntoView({ block: 'nearest' }); }
   }
 
   // ---------- method ----------
   function renderMethod() {
-    $('sources').innerHTML = DATA.sources.map(s => `<li>${isUrl(s.url) ? `<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a>` : esc(s.source) + ` <span class="u">(${esc(s.url)}, internal review notes)</span>`} — ${esc(s.used_for)} <span class="u">· accessed ${esc(s.accessed)}</span></li>`).join('');
-    const S = DATA.stats, row = (k, lab) => { const a = S[k]; if (!a) return ''; const rp = a.rho_population_2020, rd = a.rho_density_per_km2_2020;
+    $('sources').innerHTML = METHOD.sources.map(s => `<li>${isUrl(s.url) ? `<a class="cite" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a>` : esc(s.source) + ` <span class="u">(${esc(s.url)}, internal review notes)</span>`} — ${esc(s.used_for)} <span class="u">· accessed ${esc(s.accessed)}</span></li>`).join('');
+    const S = METHOD.stats, row = (k, lab) => { const a = S[k]; if (!a) return ''; const rp = a.rho_population_2020, rd = a.rho_density_per_km2_2020;
       return `<tr><td>${esc(lab)}</td><td>${a.n}</td><td>${a.median.toFixed(2)} km <small>[${a.median_ci[0].toFixed(2)}–${a.median_ci[1].toFixed(2)}]</small></td><td>${rp ? rp.rho.toFixed(2) + ` <small>[${rp.ci[0].toFixed(2)}, ${rp.ci[1].toFixed(2)}]</small>` : '—'}</td><td>${rd ? rd.rho.toFixed(2) + ` <small>[${rd.ci[0].toFixed(2)}, ${rd.ci[1].toFixed(2)}]</small>` : '—'}</td></tr>`; };
     const keys = Object.keys(S).filter(k => S[k] && S[k].median != null && S[k].median_ci);
     $('headline').innerHTML = `<div class="headline"><table><thead><tr><th>Subset</th><th>n</th><th>Median (95% CI)</th><th>ρ population</th><th>ρ density</th></tr></thead><tbody>${keys.map(k => row(k, S[k].label || k)).join('')}</tbody></table>
-      <p class="sumnote">Bootstrap 10,000× for medians, 2,000× for ρ (seed 42). Source: <a href="data/stats_v2.json">stats_v2.json</a>.</p></div>`;
+      <p class="sumnote">Bootstrap 10,000× for medians, 2,000× for ρ (seed 42). Source: <a href="/api/export/stats_v2.json">stats_v2.json</a>.</p></div>`;
   }
 
   // ---------- render ----------
-  function render() {
+  function paint() {
     syncControls();
-    const all = filtered();
+    const all = LIST || [];
     $('chartTitle').textContent = `Distance to ${st.station === 'main' ? 'main (JR / namesake)' : 'central (nearest old centre)'} station × ${XSHORT[st.x]}`;
     $('chartNote').textContent = st.color === 'status' ? 'Colour = castle status · gold ring = Matsue' : (st.cmp === 'band' ? 'Colour = Matsue similarity band' : `Colour = ${st.cmp === 'pop' ? 'population' : 'density'} relative to Matsue`);
     renderChart(); renderLegend(all); renderSummary(all); renderTable(all); renderDetail(); writeUrl();
+  }
+  async function render() {
+    const seq = ++reqSeq;
+    try {
+      const data = await api('/api/towns?' + queryParams().toString());
+      if (seq !== reqSeq) return;
+      LIST = data.rows || [];
+      SUMMARY = data.summary || null;
+      townsById.clear();
+      LIST.forEach(r => townsById.set(r.id, r));
+      if (MATSUE) townsById.set(MATSUE.id, Object.assign({}, MATSUE, townsById.get(MATSUE.id) || {}));
+      const sel = st.sel != null ? st.sel : MATSUE.id;
+      if (!DETAIL || DETAIL.id !== sel) {
+        const detail = await api('/api/towns/' + sel);
+        if (seq !== reqSeq) return;
+        DETAIL = detail.town;
+        townsById.set(DETAIL.id, Object.assign({}, townsById.get(DETAIL.id) || {}, DETAIL));
+      }
+      paint();
+    } catch (err) {
+      console.error(err);
+      $('chart').innerHTML = `<p style="padding:20px;color:#B23A48">Could not load castle town data (${esc(err.message)}).</p>`;
+    }
   }
 
   // ---------- contact & comments ----------
@@ -376,6 +398,7 @@ const COMMENT_ENDPOINT = "";
   function endpointUrl() {
     const raw = (typeof COMMENT_ENDPOINT === 'string' ? COMMENT_ENDPOINT : '').trim();
     if (!raw) return '';
+    if (raw.startsWith('/')) return raw;
     try {
       const u = new URL(raw);
       const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
@@ -522,13 +545,14 @@ const COMMENT_ENDPOINT = "";
   }
   try { initContact(); } catch (err) { console.error(err); }
 
-  fetch('data/castle_towns.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(d => {
-    DATA = d; ROWS = d.rows; MATSUE = ROWS.find(r => r.city_ja === '松江市' && !r.is_secondary_row);
+  Promise.all([api('/api/facets'), api('/api/method')]).then(async ([facets, method]) => {
+    FACETS = facets; METHOD = method; MATSUE = facets.matsue; TOTAL = facets.total;
     st.sel = MATSUE.id;
-    $('bannerSub').textContent = `${ROWS.length} castle & jinya towns · ${ROWS.filter(r => r.station_main_distance_km != null).length} with a station · straight-line distances · every value links to its source`;
-    readUrl(); initControls(); initTable(); renderMethod(); render();
+    townsById.set(MATSUE.id, MATSUE);
+    $('bannerSub').textContent = `${TOTAL} castle & jinya towns · ${facets.with_main_station} with a station · straight-line distances · every value links to its source`;
+    await readUrl(); initControls(); initTable(); renderMethod(); await render();
   }).catch(err => {
     console.error(err);
-    $('chart').innerHTML = `<p style="padding:20px;color:#B23A48">Could not load data/castle_towns.json (${esc(err.message)}). Serve this folder over HTTP (e.g. <code>python3 -m http.server</code>).</p>`;
+    $('chart').innerHTML = `<p style="padding:20px;color:#B23A48">Could not load castle town data (${esc(err.message)}). Serve this site through the Worker (<code>npm run dev</code>).</p>`;
   });
 })();

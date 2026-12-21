@@ -1,0 +1,15 @@
+{
+  "name": "castle-towns",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate:seed": "python3 scripts/generate_seed.py",
+    "db:local": "bash scripts/seed-local.sh",
+    "dev": "bash scripts/dev.sh",
+    "deploy": "bash scripts/deploy.sh",
+    "test": "node --test worker/test/*.test.js src/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.54.0"
+  }
+}

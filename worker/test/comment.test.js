@@ -8,7 +8,7 @@ import {
   commentBody,
   corsFor,
   validateComment,
-} from "../src/comment.js";
+} from "../../src/comment.js";
 
 const ORIGIN = "https://ngtrluong09-oss.github.io";
 
